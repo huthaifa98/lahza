@@ -16,7 +16,8 @@
   const REPLIES = { apology: ['forgive', 'talk'], confession: ['metoo', 'think'], greeting: ['thanks'], event: ['attend', 'decline'], wedding: ['attend', 'decline'], engagement: ['attend', 'decline'] };
 
   let lang = localStorage.getItem('lahza_lang') || 'ar';
-  let timers = [], twTimer = null, current = null;
+  let timers = [], twTimer = null, current = null, cleanups = [];
+  document.documentElement.classList.add('js');
   const drafts = JSON.parse(sessionStorage.getItem('lahza_drafts') || '{}');
   const sugIdx = {};
 
@@ -347,11 +348,19 @@
   }
 
   /* ---------- أجزاء مشتركة ---------- */
-  const topbar = () => `<header class="topbar">
-      <a class="logo" href="#/"><span class="logo-mark"></span><span>${t('brand')}</span></a>
-      <button type="button" class="lang-btn" data-lang>${t('langBtn')}</button>
-    </header>`;
-  const blobs = '<div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>';
+  const nf2 = n => new Intl.NumberFormat(locale(lang), { minimumIntegerDigits: 2 }).format(n);
+  const SEAL = '<span class="seal-mark" aria-hidden="true">ل</span>';
+  const NAV = [['moments', 'nav_moments'], ['opens', 'nav_opens'], ['craft', 'nav_craft'], ['faq', 'nav_faq']];
+  const topbar = (home = false) => `<header class="hdr" id="hdr"><div class="hdr-in">
+      <a class="brand" href="#/">${SEAL}<span>${t('brand')}</span></a>
+      ${home ? `<nav class="hdr-nav" aria-label="${t('navLabel')}">${NAV.map(([id, k]) => `<button type="button" data-scroll="${id}">${t(k)}</button>`).join('')}</nav>` : ''}
+      <div class="hdr-end">
+        <button type="button" class="lang" data-lang aria-label="Language">${t('langBtn')}</button>
+        ${home ? `<button type="button" class="btn btn-ink btn-sm" data-order="">${t('orderShort')}</button>` : ''}
+      </div>
+    </div></header>`;
+  const blobs = '';
+  const chHead = (n, title, lede) => `<header class="ch-head" data-rv><span class="ch-num tnum">${nf2(n)}</span><h2 class="ch-title">${t(title)}</h2>${lede ? `<p class="ch-lede">${t(lede)}</p>` : ''}</header>`;
 
   /* ---------- نماذج حية لكل نوع ---------- */
   function sample(type, L) {
@@ -375,117 +384,172 @@
   const cfg = () => window.LAHZA || {};
   const price = k => String(cfg().prices?.[k] || '').trim();
 
-  /* ---------- الصفحة الرئيسية (عرض الخدمات) ---------- */
-  const FEAT_IC = [
-    sv('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
-    sv('<path d="M4 7h16M4 12h11M4 17h14"/>'),
-    sv('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>'),
-    sv('<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'),
-    CAL, WA];
+  /* ---------- الصفحة الرئيسية: قصة بفصول ---------- */
+  const ART = [
+    () => `<div class="art-chat"><div class="bub">${t('art_hi')}<small>9:41</small></div><div class="bub me">${t('art_msg')}<span class="bub-link"><b>${t('brand')}</b><span>lahza / #/m/…</span></span><small>9:42 ✓✓</small></div></div>`,
+    () => `<div class="art-seal"><span class="art-env"></span><span class="art-ring"></span><span class="seal-mark lg">ل</span></div>`,
+    () => `<div class="art-card" lang="${lang}"><small>${t('art_to')}</small><b>${t('art_h')}</b><i></i><p>${t('art_p')}</p><em>${t('art_sign')}</em></div>`
+  ];
 
   function homeRoute() {
-    const chips = [['apology', '18%', 'start'], ['wedding', '58%', 'end'], ['greeting', '82%', 'start']];
     const hasPrices = TYPES.some(k => price(k));
     const ig = String(cfg().instagram || '').replace(/^@/, '').trim();
-    app.innerHTML = `${blobs}${topbar()}
-    <section class="hero">
-      <div class="hero-copy">
-        <span class="pill"><span class="pill-dot"></span>${t('heroPill')}</span>
-        <h1>${t('heroTitle')}</h1>
-        <p>${t('heroSub')}</p>
-        <div class="hero-cta">
-          <button type="button" class="btn btn-primary" data-order="">${WA}${t('orderCta')}</button>
-          <button type="button" class="btn btn-ghost" data-scroll="types">${t('seeSamples')} ${ARR}</button>
-        </div>
-      </div>
-      <div class="hero-stage">
-        ${chips.map(([k, top, side], i) => `<a href="#/demo/${k}" class="chip chip-${side}" style="top:${top};--c:${ACC[k]};animation-delay:${i * -1.6}s">${ICONS[k]}${t('type_' + k)}</a>`).join('')}
-        <div class="phone"><div class="phone-screen" id="heroScreen"></div></div>
-      </div>
-    </section>
-
-    <section class="section" id="types">
-      <h2 class="section-title">${t('servicesTitle')}</h2>
-      <p class="section-sub">${t('servicesSub')}</p>
-      <div class="types">
-        ${TYPES.map(k => `<div class="type-card">
-          <a class="type-art th-${k}" href="#/demo/${k}" aria-label="${t('viewSample')}: ${t('type_' + k)}">
-            <div class="cv-fx">${particles(k, 9)}</div><span class="type-ic">${ICONS[k]}</span>
-            <span class="type-peek">${t('viewSample')}</span>
-          </a>
-          <div class="type-body">
-            <div class="type-top"><h3>${t('type_' + k)}</h3>${price(k) ? `<span class="type-price">${esc(price(k))}</span>` : ''}</div>
-            <p>${t('desc_' + k)}</p>
-            <div class="type-actions">
-              <a class="mini-btn" href="#/demo/${k}">${t('viewSample')}</a>
-              <button type="button" class="mini-btn solid" style="--c:${ACC[k]}" data-order="${k}">${t('orderThis')}</button>
-            </div>
+    let ch = 0;
+    app.innerHTML = `${topbar(true)}
+    <main id="main">
+      <section class="hero">
+        <div class="hero-text">
+          <p class="kicker" data-rv style="--d:0">${t('h_kicker')}</p>
+          <h1>${t('h_title').split('|').map((x, i) => `<span class="ln"><span style="--d:${i}">${x}</span></span>`).join('')}</h1>
+          <p class="lede" data-rv style="--d:1">${t('h_lede')}</p>
+          <div class="hero-cta" data-rv style="--d:2">
+            <button type="button" class="btn btn-ink" data-order="">${WA}${t('orderCta')}</button>
+            <button type="button" class="btn btn-line" data-scroll="moments">${t('h_browse')} ${ARR}</button>
           </div>
-        </div>`).join('')}
-      </div>
-    </section>
-
-    <section class="section custom" id="custom">
-      <div class="custom-card">
-        <span class="pill"><span class="pill-dot"></span>${t('customPill')}</span>
-        <h2 class="section-title">${t('customTitle')}</h2>
-        <p class="section-sub">${t('customSub')}</p>
-        <div class="custom-grid">${t('customList').split('|').map(x => `<span class="custom-chip">${x}</span>`).join('')}</div>
-        <div class="custom-ideas">
-          <h3>${t('ideasTitle')}</h3>
-          <ul>${t('ideasList').split('|').map(x => `<li>${x}</li>`).join('')}</ul>
         </div>
-        <button type="button" class="btn btn-primary" data-order="custom">${WA}${t('customCta')}</button>
-      </div>
-    </section>
+        <figure class="hero-stage" data-rv style="--d:3">
+          <div class="phone"><div class="phone-screen" id="heroScreen" aria-hidden="true"></div></div>
+          <figcaption class="hero-cap"><span class="tnum" id="heroN"></span><b id="heroT"></b></figcaption>
+        </figure>
+      </section>
+      <p class="occasions" data-rv>${TYPES.map(k => `<span>${t('occ_short_' + k)}</span>`).join('')}</p>
 
-    <section class="section" id="features">
-      <h2 class="section-title">${t('featTitle')}</h2>
-      <div class="features">
-        ${[1, 2, 3, 4, 5, 6].map(n => `<div class="feat"><span class="feat-ic">${FEAT_IC[n - 1]}</span><div><h3>${t(`ft${n}_t`)}</h3><p>${t(`ft${n}_d`)}</p></div></div>`).join('')}
-      </div>
-    </section>
+      <section class="ch wrap" id="moments">
+        ${chHead(++ch, 'm_title', 'm_lede')}
+        <div class="moments-grid">
+          <ol class="moments">${TYPES.map((k, i) => `<li class="moment" data-k="${k}" data-rv style="--d:${i}">
+            <a class="m-link" href="#/demo/${k}">
+              <span class="m-num tnum">${nf2(i + 1)}</span>
+              <span class="m-swatch th-${k}" aria-hidden="true">${ICONS[k]}</span>
+              <span class="m-main">
+                <span class="m-name">${t('type_' + k)}${price(k) ? `<span class="m-price">${esc(price(k))}</span>` : ''}</span>
+                <span class="m-desc">${t('mom_' + k)}</span>
+                <span class="m-opens">${t('opensBy')} <i>${t('opens_' + k)}</i></span>
+              </span>
+              <span class="m-go" aria-hidden="true">${ARR}</span>
+            </a></li>`).join('')}</ol>
+          <aside class="moments-peek" aria-hidden="true">
+            <div class="phone"><div class="phone-screen" id="peekScreen"></div></div>
+            <p class="peek-cap">${t('peekCap')}</p>
+          </aside>
+        </div>
+      </section>
 
-    <section class="section" id="how">
-      <h2 class="section-title">${t('howTitle')}</h2>
-      <div class="steps">
-        ${[1, 2, 3].map(n => `<div class="step"><span class="step-n">${new Intl.NumberFormat(locale(lang)).format(n)}</span><h3>${t(`step${n}_t`)}</h3><p>${t(`step${n}_d`)}</p></div>`).join('')}
-      </div>
-    </section>
+      <section class="ch wrap" id="opens">
+        ${chHead(++ch, 'o_title', 'o_lede')}
+        <div class="scene-grid">
+          <ol class="beats">${[1, 2, 3].map(n => `<li class="beat${n === 1 ? ' on' : ''}" data-beat="${n}">
+            <span class="beat-n tnum">${nf2(n)}</span><h3>${t('b' + n + '_t')}</h3><p>${t('b' + n + '_d')}</p>
+            <div class="art" aria-hidden="true">${ART[n - 1]()}</div></li>`).join('')}</ol>
+          <div class="stage-frame" aria-hidden="true">${[1, 2, 3].map(n => `<div class="art-panel${n === 1 ? ' on' : ''}" data-panel="${n}"><div class="art">${ART[n - 1]()}</div></div>`).join('')}</div>
+        </div>
+      </section>
 
-    ${hasPrices ? `<section class="section" id="prices">
-      <h2 class="section-title">${t('pricesTitle')}</h2>
-      <p class="section-sub">${t('pricesSub')}</p>
-      <div class="prices">${TYPES.filter(price).map(k => `<div class="price-row"><span class="price-ic th-${k}">${ICONS[k]}</span><span class="price-name">${t('type_' + k)}</span><span class="price-dots"></span><b>${esc(price(k))}</b></div>`).join('')}</div>
-    </section>` : ''}
+      <section class="ch wrap" id="craft">
+        <div class="craft-grid">
+          <div class="craft-intro">
+            ${chHead(++ch, 'c_title', 'c_lede')}
+            <button type="button" class="btn btn-ink" data-order="custom" data-rv>${WA}${t('customCta')}</button>
+          </div>
+          <div>
+            <p class="spec-t" data-rv>${t('c_specT')}</p>
+            <ol class="spec">${t('c_spec').split('|').map((x, i) => `<li data-rv style="--d:${i % 2}"><span class="tnum">${nf2(i + 1)}</span>${x}</li>`).join('')}</ol>
+            <p class="spec-t" data-rv>${t('c_ideasT')}</p>
+            <ul class="ideas">${t('c_ideas').split('|').map(x => { const [a, b] = x.split('::'); return `<li data-rv><b>${a}</b><span>${b}</span></li>`; }).join('')}</ul>
+          </div>
+        </div>
+      </section>
 
-    <section class="section">
-      <div class="cta-band">
-        <div class="cv-fx">${particles('confession', 10)}</div>
-        <h2>${t('ctaTitle')}</h2>
-        <p>${t('ctaSub')}</p>
-        <button type="button" class="btn btn-light" data-order="">${WA}${t('orderCta')}</button>
-      </div>
-    </section>
+      <section class="ch wrap" id="process">
+        ${chHead(++ch, 'p_title')}
+        <ol class="process">${[1, 2, 3].map(n => `<li class="proc" data-rv style="--d:${n - 1}"><span class="proc-n tnum">${new Intl.NumberFormat(locale(lang)).format(n)}</span><h3>${t('p' + n + '_t')}</h3><p>${t('p' + n + '_d')}</p></li>`).join('')}</ol>
+      </section>
 
-    <footer class="foot">
-      <div class="foot-links">
+      ${hasPrices ? `<section class="ch wrap" id="prices">
+        ${chHead(++ch, 'pricesTitle', 'pricesSub')}
+        <ul class="price-list" data-rv>${TYPES.filter(price).map(k => `<li><b>${t('type_' + k)}</b><i></i><span>${esc(price(k))}</span></li>`).join('')}</ul>
+      </section>` : ''}
+
+      <section class="ch wrap" id="faq">
+        <div class="faq-grid">
+          ${chHead(++ch, 'f_title', 'f_lede')}
+          <div class="faq" data-rv>${[1, 2, 3, 4, 5, 6].map(i => `<details><summary>${t('q' + i)}</summary><div class="ans"><p>${t('a' + i)}</p></div></details>`).join('')}</div>
+        </div>
+      </section>
+
+      <section class="closing">
+        <div data-rv>
+          <span class="seal-mark lg" aria-hidden="true">ل</span>
+          <h2>${t('end_t')}</h2>
+          <p>${t('end_d')}</p>
+          <button type="button" class="btn btn-paper" data-order="">${WA}${t('orderCta')}</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot"><div class="foot-in">
+      <a class="brand" href="#/">${SEAL}<span>${t('brand')}</span></a>
+      <span>${t('foot_tag')}</span>
+      <nav class="foot-links" aria-label="${t('navLabel')}">
+        <button type="button" data-scroll="moments">${t('nav_moments')}</button>
+        <button type="button" data-scroll="faq">${t('nav_faq')}</button>
         <button type="button" data-order="">${t('contact')}</button>
-        ${ig ? `<a target="_blank" rel="noopener" href="https://instagram.com/${encodeURIComponent(ig)}">${t('instagram')} @${esc(ig)}</a>` : ''}
-      </div>
-      <span class="logo-mark sm"></span> ${t('brand')} © ${new Date().getFullYear()} — ${t('footLine')}
-    </footer>`;
+        ${ig ? `<a target="_blank" rel="noopener" href="https://instagram.com/${encodeURIComponent(ig)}">${t('instagram')}</a>` : ''}
+      </nav>
+      <div class="foot-line"><span>© ${new Date().getFullYear()} ${t('brand')}</span><span>${t('footLine')}</span></div>
+    </div></footer>`;
 
-    // البطاقات تتبدل بالهاتف بالواجهة
-    const screen = $('#heroScreen'), order = ['wedding', 'confession', 'greeting', 'apology', 'engagement', 'event']; let i = 0;
-    const show = () => { screen.innerHTML = cardHTML(sample(order[i % order.length], lang), { stat: true }); tickCounts(); };
+    // الهاتف بالافتتاحية: البطاقات تتبدّل
+    const screen = $('#heroScreen'), hn = $('#heroN'), ht = $('#heroT'); let i = 0;
+    const show = () => {
+      const k = TYPES[i % TYPES.length];
+      screen.innerHTML = cardHTML(sample(k, lang), { stat: true });
+      hn.textContent = `${nf2(i % TYPES.length + 1)} / ${nf2(TYPES.length)}`;
+      ht.textContent = t('type_' + k);
+      tickCounts();
+    };
     show();
     timers.push(setInterval(() => {
-      screen.classList.add('swap');
-      setTimeout(() => { i++; show(); screen.classList.remove('swap'); }, 450);
-    }, 4500));
+      screen.classList.add('swap'); ht.style.opacity = 0;
+      setTimeout(() => { i++; show(); screen.classList.remove('swap'); ht.style.opacity = 1; }, 500);
+    }, 5000));
     timers.push(setInterval(tickCounts, 1000));
+
+    // معاينة اللحظة عند المرور عليها (كمبيوتر)
+    const peek = $('#peekScreen'), wide = matchMedia('(min-width: 1081px)');
+    let cur = '';
+    const setPeek = k => {
+      if (k === cur || !wide.matches) return; cur = k;
+      $$('.moment').forEach(m => m.classList.toggle('on', m.dataset.k === k));
+      peek.classList.add('swap');
+      setTimeout(() => { peek.innerHTML = cardHTML(sample(k, lang), { stat: true }); tickCounts(); peek.classList.remove('swap'); }, 260);
+    };
+    $$('.moment').forEach(m => { m.addEventListener('pointerenter', () => setPeek(m.dataset.k)); m.addEventListener('focusin', () => setPeek(m.dataset.k)); });
+    if (wide.matches) { cur = TYPES[0]; peek.innerHTML = cardHTML(sample(TYPES[0], lang), { stat: true }); $('.moment')?.classList.add('on'); }
+
+    // «شلون تنفتح»: الخطوة الفعّالة ويا التمرير
+    const beatIO = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting) return;
+      const n = e.target.dataset.beat;
+      $$('.beat').forEach(b => b.classList.toggle('on', b === e.target));
+      $$('.art-panel').forEach(p => p.classList.toggle('on', p.dataset.panel === n));
+    }), { rootMargin: '-45% 0px -45% 0px' });
+    $$('.beat').forEach(b => beatIO.observe(b));
+    cleanups.push(() => beatIO.disconnect());
+
+    revealAll();
+    requestAnimationFrame(() => $('.hero')?.classList.add('in'));
   }
+
+  // ظهور العناصر بهدوء أول ما توصل للشاشة
+  function revealAll() {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+    $$('[data-rv]').forEach(el => io.observe(el));
+    cleanups.push(() => io.disconnect());
+  }
+  // الشريط العلوي يتثبّت بخط رفيع أول ما يبدأ التمرير
+  const onScroll = () => $('#hdr')?.classList.toggle('scrolled', window.scrollY > 8);
+  window.addEventListener('scroll', onScroll, { passive: true });
 
   /* ---------- صفحة النموذج الحي ---------- */
   function demoRoute(type) {
@@ -549,9 +613,9 @@
   /* ---------- الاستوديو (خاص بيك) ---------- */
   function studioRoute() {
     app.innerHTML = `${blobs}${topbar()}
-    <section class="section studio">
-      <h1 class="section-title">${t('studioTitle')}</h1>
-      <p class="section-sub">${t('studioSub')}</p>
+    <section class="page studio">
+      <h1 class="page-title">${t('studioTitle')}</h1>
+      <p class="page-sub">${t('studioSub')}</p>
       <div class="studio-grid">${TYPES.map(k => `<a class="studio-item" href="#/studio/${k}" style="--c:${ACC[k]}"><span class="badge th-${k}">${ICONS[k]}</span><b>${t('type_' + k)}</b>${ARR}</a>`).join('')}</div>
     </section>`;
   }
@@ -599,7 +663,7 @@
           <div class="seg">${['ar', 'en'].map(l => `<button type="button" data-cardlang="${l}" class="${d.l === l ? 'on' : ''}">${l === 'ar' ? 'العربية' : 'English'}</button>`).join('')}</div>
         </div></div>
         ${fieldsHTML(type, d)}
-        <button class="btn btn-primary submit" type="submit">${t('create')} ✨</button>
+        <button class="btn btn-ink submit" type="submit">${t('create')} ✨</button>
       </form>
       <aside class="preview-col">
         <div class="phone"><div class="phone-screen" id="pv">${cardHTML(previewData(d), { stat: true })}</div></div>
@@ -668,12 +732,12 @@
     const wrap = document.createElement('div');
     wrap.className = 'modal';
     wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true">
-      <div class="ok-badge">✓</div>
+      <div class="ok-badge seal-mark lg" aria-hidden="true">✓</div>
       <h2>${t('ready')}</h2><p>${t('readySub')}</p>
       <div class="link-box"><input readonly value="${esc(url)}"><button type="button" data-copy>${t('copy')}</button></div>
       <div class="share-row">
         <a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${WA}${t('shareWa')}</a>
-        ${navigator.share ? `<button type="button" class="btn btn-ghost" data-native>${t('shareMore')}</button>` : `<a class="btn btn-ghost" target="_blank" rel="noopener" href="${esc(url)}">${t('openIt')}</a>`}
+        ${navigator.share ? `<button type="button" class="btn btn-line" data-native>${t('shareMore')}</button>` : `<a class="btn btn-line" target="_blank" rel="noopener" href="${esc(url)}">${t('openIt')}</a>`}
       </div>
       ${navigator.share ? `<a class="link-plain" target="_blank" rel="noopener" href="${esc(url)}">${t('openIt')} ${ARR}</a>` : ''}
       <button type="button" class="link-plain" data-close>${t('edit')}</button>
@@ -1280,12 +1344,13 @@
 
   function invalidView() {
     setDocLang(lang);
-    app.innerHTML = `${blobs}${topbar()}<section class="invalid"><div class="badge th-apology">${ICONS.apology}</div><h1>${t('invalid')}</h1><p>${t('invalidSub')}</p><a class="btn btn-primary" href="#/">${t('home')}</a></section>`;
+    app.innerHTML = `${blobs}${topbar()}<section class="invalid"><div class="badge th-apology">${ICONS.apology}</div><h1>${t('invalid')}</h1><p>${t('invalidSub')}</p><a class="btn btn-ink" href="#/">${t('home')}</a></section>`;
   }
 
   /* ---------- التوجيه ---------- */
   function route() {
     timers.forEach(clearInterval); timers = []; clearTimeout(twTimer);
+    cleanups.forEach(f => f()); cleanups = [];
     Music.stop(); xpTimeouts.forEach(clearTimeout); xpTimeouts = []; xp = null;
     $$('.modal').forEach(m => m.remove());
     document.body.className = '';
@@ -1296,8 +1361,8 @@
     setDocLang(lang);
     const m = h.match(/^\/(studio|demo)(?:\/(\w+))?/);
     if (m && m[1] === 'demo' && TYPES.includes(m[2])) return demoRoute(m[2]);
-    if (m && m[1] === 'studio' && hasStudio()) return TYPES.includes(m[2]) ? createRoute(m[2]) : studioRoute();
-    homeRoute();
+    if (m && m[1] === 'studio' && hasStudio()) { TYPES.includes(m[2]) ? createRoute(m[2]) : studioRoute(); return onScroll(); }
+    homeRoute(); onScroll();
   }
 
   document.addEventListener('click', e => {
