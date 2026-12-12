@@ -447,7 +447,38 @@ body.viewing { background: var(--bg) }
 .wish .cv-btn{justify-self:center}
 
 
-/* مقاسات مؤقتة للخط الجديد (تتحسّن بالمرحلة ٣) */
-.cv[lang=ar] .cv-title { font-size: 2.3em; line-height: 1.4 }
-.cv[lang=ar] .cv-event { font-size: 2.4em; line-height: 1.35 }
-.cv[lang=ar] .cover-name { font-size: 2.3em }
+/* =========================================================
+   المرحلة ٣ — صقل البطاقات على النظام الجديد
+   ========================================================= */
+/* الحروف العربية لازم تبقى متّصلة: بلا تباعد أحرف */
+.cv[lang=ar] .cover-brand, .cv[lang=ar] .cv-eyebrow, .cv[lang=ar] .tk-label { letter-spacing: 0 }
+.cv[lang=ar] .cover-brand { font-family: var(--f-script); font-size: 1.35em; color: var(--accent) }
+
+/* العناوين: خط النسخ بوزن متوسط ومسافات أريح */
+.cv[lang=ar] .cv-title { font-size: 2.3em; line-height: 1.45; font-weight: 600 }
+.cv[lang=ar] .cv-event { font-size: 2.3em; line-height: 1.4; font-weight: 600 }
+.cv[lang=ar] .cover-name { font-size: 2.3em; line-height: 1.45 }
+.cv[lang=ar] .story-line { line-height: 1.7 }
+.cv[lang=ar] .gate-t, .cv[lang=ar] .ask-q { line-height: 1.6; font-weight: 600 }
+.cv-message { font-size: 1.1em }
+.cv[lang=ar] .cv-message { line-height: 2.05 }
+.cv-eyebrow { font-size: .92em }
+
+/* عنوان الفعالية بلون واحد بدل التدرّج */
+.th-event .cv-event { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--ink) }
+/* أزرار أهدأ وأدق */
+.cv-btn { font-weight: 600; padding: .78em 1.5em; letter-spacing: 0 }
+.cv-btn:hover { transform: translateY(-1px) }
+.cv-btn.solid { box-shadow: 0 .6em 1.4em -.8em color-mix(in srgb, var(--accent) 70%, transparent) }
+
+/* العدّاد والأرقام: حواف أنحف وأرقام بنفس العرض */
+.cv-count > div, .lock-count div { border-radius: .75em }
+.cv-count b, .lock-count b, .cv-date .day, .cv-age b { font-variant-numeric: tabular-nums }
+.cv-count b { font-weight: 500 }
+
+/* الخاتمة الصغيرة تحت البطاقة */
+.cv-foot { font-size: .8em; letter-spacing: 0 }
+.cv-foot a { text-decoration-thickness: 1px }
+
+/* الفاصل: معيّن صغير بين خطين رفيعين */
+.cv-divider { width: 4.2em; opacity: .6 }

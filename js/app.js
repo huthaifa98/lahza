@@ -1286,7 +1286,7 @@
     const h = document.createElement('div');
     h.className = 'demo-hint'; h.dir = lang === 'ar' ? 'rtl' : 'ltr';
     h.innerHTML = `<button type="button" class="x" aria-label="close">×</button>
-      <b>✏️ ${t('hintT')}</b><p>${t('hintD')}</p>
+      <b>${t('hintT')}</b><p>${t('hintD')}</p>
       <button type="button" class="hint-cta" data-order="custom">${t('hintCta')} ${ARR}</button>`;
     const close = () => { h.classList.add('out'); setTimeout(() => h.remove(), 450); };
     h.querySelector('.x').onclick = close;
