@@ -482,3 +482,6 @@ body.viewing { background: var(--bg) }
 
 /* الفاصل: معيّن صغير بين خطين رفيعين */
 .cv-divider { width: 4.2em; opacity: .6 }
+/* توقيت بغداد للضيوف برا العراق */
+.cv .tz { display: block; font-size: .62em; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-top: .15em }
+.stage-pass.checking .pin-dots i { animation: fadeHint .8s ease-in-out infinite }

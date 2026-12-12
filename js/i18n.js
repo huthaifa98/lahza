@@ -497,3 +497,23 @@ Object.assign(STR.en, {
   end_t: 'What’s in your heart deserves a moment.', end_d: 'Tell us about it. We’ll take care of the rest.',
   foot_tag: 'Digital letters & invitations that open like a gift.'
 });
+
+/* المراجعة الأمنية: نصوص صريحة عن حدود الحماية */
+Object.assign(STR.ar, {
+  hint_pin: 'من ٤ لـ ٨ أرقام. الكلام يتشفّر بهذا الرمز وما ينقرأ بدونه. الأفضل ٦ أرقام أو أكثر، لأن الرمز القصير يگدر مبرمج يكسره بالتجربة.',
+  hint_unlock: 'تبقى مقفولة ويطلع عد تنازلي لحد هذا الوقت (بتوقيت بغداد). هذا للمفاجأة بس: الشخص الخبير يگدر يقرأ الكلام قبل الوقت، إلا إذا حطّيت رمز سري.',
+  pinShort: 'الرمز لازم يكون من ٤ لـ ٨ أرقام',
+  privacyNote: 'كلام اللحظة محفوظ داخل الرابط نفسه، وما ينخزن بأي سيرفر. أي واحد يوصله الرابط يگدر يقرأه، فلا تحط معلومات حساسة — أو حط رمز سري حتى يتشفّر.',
+  tzBaghdad: 'بتوقيت بغداد'
+});
+Object.assign(STR.en, {
+  hint_pin: '4 to 8 digits. The message is encrypted with this code and can’t be read without it. Use 6+ digits — a short code can be brute-forced by a programmer.',
+  hint_unlock: 'Stays locked with a countdown until this time (Baghdad time). It’s a surprise, not a lock: a technical person could read it early unless you also set a secret code.',
+  pinShort: 'The code must be 4 to 8 digits',
+  privacyNote: 'The message lives inside the link itself and isn’t stored on any server. Anyone who gets the link can read it, so don’t include sensitive details — or add a secret code to encrypt it.',
+  tzBaghdad: 'Baghdad time'
+});
+
+/* معاينة رسالة الطلب */
+Object.assign(STR.ar, { o_previewT: 'هذي رسالة طلبك', o_previewSub: 'راح تنفتح بالواتساب بهذا الشكل، وتگدر تعدّل عليها هناك قبل ما تدزّها.', o_open: 'افتح الواتساب', o_back: 'رجوع للتعديل' });
+Object.assign(STR.en, { o_previewT: 'Your order message', o_previewSub: 'It will open in WhatsApp like this — you can still edit it there before sending.', o_open: 'Open WhatsApp', o_back: 'Back to edit' });

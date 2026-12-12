@@ -25,6 +25,8 @@
   const tl = (l, k) => STR[l][k] ?? k;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // اهتزاز خفيف كإضافة بس (ما نعتمد عليه لأي معلومة)، وبعد أول لمسة حقيقية فقط
+  const buzz = p => { try { if (navigator.vibrate && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate(p); } catch (e) { } };
 
   /* ---------- أيقونات ---------- */
   const sv = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
@@ -94,8 +96,17 @@
   }
   // تشفير بسيط للرمز حتى ما ينقرأ من الرابط مباشرة
   const pinHash = v => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (const ch of 'lahza|' + v) { const c = ch.charCodeAt(0); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36); };
-  const unlockAt = d => { if (!d.unlock) return 0; const v = /^\d+$/.test(d.unlock) ? +d.unlock : new Date(d.unlock).getTime(); return isNaN(v) ? 0 : v; };
-  const parseDT = d => { if (!d.date) return null; const x = new Date(`${d.date}T${d.time || '00:00'}`); return isNaN(x) ? null : x; };
+  // كل المواعيد تنحسب بتوقيت بغداد (UTC+3، ماكو توقيت صيفي)، حتى الضيف اللي برا العراق يشوف العدّ الصحيح
+  const TZ = 'Asia/Baghdad';
+  const bgd = (date, time) => new Date(`${date}T${/^([01]\d|2[0-3]):[0-5]\d$/.test(time || '') ? time : '00:00'}:00+03:00`);
+  const awayFromBaghdad = () => new Date().getTimezoneOffset() !== -180;
+  const unlockAt = d => {
+    const u = String(d.unlock || ''); if (!u) return 0;
+    const v = /^\d+$/.test(u) ? +u : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(u) ? bgd(u.slice(0, 10), u.slice(11, 16)).getTime() : NaN;
+    return isNaN(v) ? 0 : v;
+  };
+  const parseDT = d => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) return null; const x = bgd(d.date, d.time); return isNaN(x) ? null : x; };
+  const tzNote = L => awayFromBaghdad() ? ` <small class="tz">${tl(L, 'tzBaghdad')}</small>` : '';
 
   function waNum(n) {
     let d = String(n || '').replace(/\D/g, '');
@@ -141,22 +152,44 @@
   }
   async function verifyPayload(pl, sig) {
     const list = [].concat(cfg().publicKey || []).filter(k => k && k.x);
-    if (!list.length) return true; // التحقق مطفي إذا ماكو مفتاح عام
+    if (!list.length) { console.error('Lahza: no public key configured — links cannot be verified'); return false; } // يرفض بدل ما يقبل
     if (!sig || !window.crypto?.subtle) return false;
     pubKeys ||= await Promise.all(list.map(k => crypto.subtle.importKey('jwk', { kty: k.kty, crv: k.crv, x: k.x, y: k.y }, ECD, false, ['verify'])));
     const sb = b64.dec(sig), data = ENC.encode(pl);
     for (const k of pubKeys) if (await crypto.subtle.verify(SIG, k, sb, data)) return true;
     return false;
   }
+  /* ---------- تشفير البطاقة المقفولة برمز (AES-GCM، والمفتاح من الرمز عبر PBKDF2) ----------
+     الرابط يحمل الكلام مشفّر؛ بدون الرمز ما ينقرأ. ملاحظة صريحة: الرمز القصير يگدر مبرمج
+     مصمّم يكسره بالتجربة، فالأفضل ٦ أرقام أو أكثر. */
+  const PBKDF2_ITER = 210000;
+  async function pinKey(pin, salt) {
+    const base = await crypto.subtle.importKey('raw', ENC.encode('lahza|' + pin), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: PBKDF2_ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function sealSecret(obj, pin) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await pinKey(pin, salt), ENC.encode(await pack(obj))));
+    const all = new Uint8Array(28 + ct.length); all.set(salt); all.set(iv, 16); all.set(ct, 28);
+    return b64.enc(all);
+  }
+  async function openSecret(enc, pin) {
+    const all = b64.dec(enc); if (all.length < 45) throw new Error('short');
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(16, 28) }, await pinKey(pin, all.slice(0, 16)), all.slice(28));
+    return sanitize(await unpack(new TextDecoder().decode(pt)));
+  }
+  // الحقول اللي تبقى ظاهرة بالبطاقة المشفّرة (تلزم قبل إدخال الرمز)
+  const PUBLIC_KEYS = ['t', 'l', 'to', 'pinL', 'pinHint', 'unlock', 'intro', 'music'];
+
   // نقبل بس الحقول المعروفة، نصوص قصيرة
-  const KEYS = new Set(['t', 'l', 'occasion', 'pinH', 'pinL', ...Object.values(FIELDS).flat().map(f => f.k)]);
+  const KEYS = new Set(['t', 'l', 'occasion', 'pinH', 'pinL', 'enc', ...Object.values(FIELDS).flat().map(f => f.k)]);
   KEYS.delete('pin');
   function sanitize(o) {
     const out = {};
     if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
     for (const k of KEYS) {
       const v = Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
-      if (typeof v === 'string' || typeof v === 'number') out[k] = String(v).slice(0, 1500);
+      if (typeof v === 'string' || typeof v === 'number') out[k] = String(v).slice(0, k === 'enc' ? 12000 : 1500);
     }
     return out;
   }
@@ -216,9 +249,9 @@
     const dt = parseDT(d), loc = locale(L);
     let dateHTML = '', timeHTML = '';
     if (dt) {
-      const f = o => new Intl.DateTimeFormat(loc, o).format(dt);
+      const f = o => new Intl.DateTimeFormat(loc, { ...o, timeZone: TZ }).format(dt);
       dateHTML = `<div class="cv-date"><div class="side">${f({ weekday: 'long' })}</div><div class="day">${f({ day: 'numeric' })}</div><div class="side">${f({ month: 'long', year: 'numeric' })}</div></div>`;
-      if (d.time) timeHTML = `<p class="cv-time">${f({ hour: 'numeric', minute: '2-digit' })}</p>`;
+      if (d.time) timeHTML = `<p class="cv-time">${f({ hour: 'numeric', minute: '2-digit' })}${tzNote(L)}</p>`;
     }
     const head = d.t === 'event'
       ? `<p class="cv-eyebrow">${d.host ? `${esc(d.host)} ${s('invitesYou')}` : s('youreInvited')}</p><h1 class="cv-event">${esc(d.title)}</h1>`
@@ -249,7 +282,7 @@
   }
 
   function eventBody(d, L, s) {
-    const dt = parseDT(d), f = o => dt ? new Intl.DateTimeFormat(locale(L), o).format(dt) : '—';
+    const dt = parseDT(d), f = o => dt ? new Intl.DateTimeFormat(locale(L), { ...o, timeZone: TZ }).format(dt) : '—';
     const no = String(Math.abs([...String(d.title || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)) % 9000 + 1000);
     const n = waNum(d.reply);
     const map = /^https?:\/\//i.test(d.map || '') ? `<a class="cv-btn" target="_blank" rel="noopener" href="${esc(d.map)}">${PIN}${s('mapBtn')}</a>` : '';
@@ -262,7 +295,7 @@
           <h1 class="cv-event">${esc(d.title)}</h1>
           <div class="tk-grid">
             <div><span>${s('f_date')}</span><b>${f({ day: 'numeric', month: 'long' })}</b></div>
-            <div><span>${s('f_time')}</span><b>${d.time ? f({ hour: 'numeric', minute: '2-digit' }) : '—'}</b></div>
+            <div><span>${s('f_time')}</span><b>${d.time ? f({ hour: 'numeric', minute: '2-digit' }) : '—'}${d.time ? tzNote(L) : ''}</b></div>
             <div class="wide"><span>${s('f_venue')}</span><b>${esc(d.venue || '—')}</b></div>
           </div>
         </div>
@@ -601,12 +634,23 @@
       if (!f.type) { form.querySelector('.type-pick').classList.add('shake'); setTimeout(() => form.querySelector('.type-pick').classList.remove('shake'), 500); return; }
       const lines = [t('o_head'), '', `• ${t('o_type')}: ${t('type_' + f.type)}`, `• ${t('o_style')}: ${t('o_style_' + (f.style === 'custom' ? 'custom' : 'sample'))}`];
       if (f.name?.trim()) lines.push(`• ${t('o_name')}: ${f.name.trim()}`);
-      if (f.when) lines.push(`• ${t('o_when')}: ${f.when}`);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(f.when || '')) lines.push(`• ${t('o_when')}: ${new Intl.DateTimeFormat(locale(lang), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(f.when + 'T12:00'))}`);
       lines.push(`• ${t('o_lang')}: ${f.lang === 'both' ? t('o_both') : f.lang === 'en' ? 'English' : 'العربية'}`);
       if (f.notes?.trim()) lines.push('', f.notes.trim());
       const msg = lines.join('\n'), biz = waNum(cfg().whatsapp);
-      window.open(biz ? waLink(biz, msg) : `https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
-      wrap.remove();
+      const href = biz ? waLink(biz, msg) : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      // معاينة الرسالة قبل ما ينفتح الواتساب
+      const pv = document.createElement('div');
+      pv.className = 'modal-card order-preview';
+      pv.innerHTML = `<button type="button" class="x" data-close aria-label="close">×</button>
+        <h2>${t('o_previewT')}</h2><p>${t('o_previewSub')}</p>
+        <div class="wa-preview" dir="auto"></div>
+        <a class="btn btn-wa submit-wa" target="_blank" rel="noopener" href="${esc(href)}" data-sent>${WA}${t('o_open')}</a>
+        <button type="button" class="link-plain" data-back>${t('o_back')}</button>`;
+      pv.querySelector('.wa-preview').textContent = msg;
+      form.hidden = true; wrap.appendChild(pv);
+      pv.querySelector('[data-back]').onclick = () => { pv.remove(); form.hidden = false; };
+      pv.querySelector('[data-sent]').addEventListener('click', () => setTimeout(() => wrap.remove(), 300));
     });
   }
 
@@ -635,7 +679,7 @@
     const label = f.type === 'textarea' && !f.noSug
       ? `<div class="label-row"><label>${t('f_' + f.label)}${opt}</label><button type="button" class="suggest" data-suggest>✦ ${t('suggest')}</button></div>`
       : `<label>${t('f_' + f.label)}${opt}</label>`;
-    return `<div class="field" data-f="${f.k}">${label}${input}${f.hint ? `<p class="hint">${t(f.hint)}</p>` : ''}<p class="err-msg">${t('required')}</p></div>`;
+    return `<div class="field" data-f="${f.k}">${label}${input}${f.hint ? `<p class="hint">${t(f.hint)}</p>` : ''}<p class="err-msg">${t(f.k === 'pin' ? 'pinShort' : 'required')}</p></div>`;
   }
 
   function fieldsHTML(type, d) {
@@ -664,6 +708,7 @@
         </div></div>
         ${fieldsHTML(type, d)}
         <button class="btn btn-ink submit" type="submit">${t('create')} ✨</button>
+        <p class="privacy-note">${t('privacyNote')}</p>
       </form>
       <aside class="preview-col">
         <div class="phone"><div class="phone-screen" id="pv">${cardHTML(previewData(d), { stat: true })}</div></div>
@@ -687,7 +732,7 @@
     };
     form.addEventListener('input', e => {
       const el = e.target; if (!el.name) return;
-      if (el.name === 'pin') el.value = el.value.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '').slice(0, 6);
+      if (el.name === 'pin') el.value = el.value.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '').slice(0, 8);
       d[el.name] = el.value;
       el.closest('.field')?.classList.remove('err');
       update();
@@ -713,11 +758,19 @@
         if (bad && !first) first = fieldEl;
       });
       if (first) { first.querySelector('.input').focus(); first.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-      const clean = {};
+      let clean = {};
       for (const [k, v] of Object.entries(d)) { const s = String(v ?? '').trim(); if (s) clean[k] = s; }
-      if (clean.pin) { if (clean.pin.length < 3) { const fe = form.querySelector('[data-f="pin"]'); fe.classList.add('err'); fe.querySelector('.input').focus(); return; } clean.pinH = pinHash(clean.pin); clean.pinL = String(clean.pin.length); delete clean.pin; }
-      else delete clean.pinHint;
       if (clean.unlock && unlockAt(clean) <= Date.now()) delete clean.unlock;
+      if (clean.pin) {
+        const pin = clean.pin;
+        if (!/^\d{4,8}$/.test(pin)) { const fe = form.querySelector('[data-f="pin"]'); fe.classList.add('err'); fe.querySelector('.input').focus(); return; }
+        delete clean.pin;
+        const pub = { pinL: String(pin.length) };
+        PUBLIC_KEYS.forEach(k => { if (clean[k]) pub[k] = clean[k]; });
+        const secret = { ...clean }; delete secret.pinHint; delete secret.unlock;
+        try { pub.enc = await sealSecret(secret, pin); } catch (err) { alert(t('signErr')); return; }
+        clean = pub;
+      } else delete clean.pinHint;
       const pl = await pack(clean);
       let sig;
       try { sig = await signPayload(pl); } catch (err) { alert(t('signErr')); return; }
@@ -867,7 +920,7 @@
           if (diff <= 0) {
             el.classList.add('open'); box.innerHTML = '';
             el.querySelector('.gate-t').textContent = s('lockDone'); el.querySelector('.gate-h').textContent = '';
-            navigator.vibrate?.([40, 60, 40]); burst(el.querySelector('.lock-gift'), 'confetti', 60);
+            buzz([40, 60, 40]); burst(el.querySelector('.lock-gift'), 'confetti', 60);
             return later(nextStage, 2200);
           }
           const parts = [[Math.floor(diff / 864e5), 'days'], [Math.floor(diff / 36e5) % 24, 'hours'], [Math.floor(diff / 6e4) % 60, 'mins'], [Math.floor(diff / 1e3) % 60, 'secs']];
@@ -894,19 +947,23 @@
       init(el, d, s) {
         const dots = [...el.querySelectorAll('.pin-dots i')], len = dots.length; let v = '', busy = false, fails = 0;
         const paint = () => dots.forEach((x, i) => x.classList.toggle('on', i < v.length));
-        const ok = x => (d.pin ? x === String(d.pin) : pinHash(x) === d.pinH);
-        const press = k => {
+        const ok = async x => {
+          if (d.enc) { try { unlockSecret(await openSecret(d.enc, x)); return true; } catch { return false; } }
+          return d.pin ? x === String(d.pin) : pinHash(x) === d.pinH;
+        };
+        const press = async k => {
           kick(); if (busy) return;
           if (k === '⌫') v = v.slice(0, -1); else if (v.length < len) v += k;
-          navigator.vibrate?.(8); paint();
+          buzz(8); paint();
           if (v.length < len) return;
-          busy = true;
-          if (ok(v)) {
+          busy = true; el.classList.add('checking');
+          const good = await ok(v); el.classList.remove('checking');
+          if (good) {
             el.classList.add('ok'); el.querySelector('.gate-t').textContent = s('passOk');
-            navigator.vibrate?.(50); later(() => burst(el.querySelector('.padlock'), 'star', 34), 350); later(nextStage, 1700);
+            buzz(50); later(() => burst(el.querySelector('.padlock'), 'star', 34), 350); later(nextStage, 1700);
           } else {
             el.classList.remove('bad'); void el.offsetWidth; el.classList.add('bad');
-            el.querySelector('.gate-t').textContent = s('passWrong'); navigator.vibrate?.([30, 40, 30]);
+            el.querySelector('.gate-t').textContent = s('passWrong'); buzz([30, 40, 30]);
             fails++;
             if (fails % 5 === 0) {
               let w = 30; const tt = el.querySelector('.gate-t');
@@ -979,7 +1036,7 @@
         cs.forEach(c => c.onclick = () => {
           kick();
           if (c.classList.contains('out')) return;
-          c.classList.add('out'); out++; navigator.vibrate?.(15);
+          c.classList.add('out'); out++; buzz(15);
           if (out === cs.length) {
             el.classList.add('done');
             el.querySelector('.gate-t').textContent = s('cakeDone');
@@ -1003,7 +1060,7 @@
         el.addEventListener('click', () => {
           kick();
           if (n >= clouds.length) return;
-          clouds[n++].classList.add('gone'); navigator.vibrate?.(15);
+          clouds[n++].classList.add('gone'); buzz(15);
           if (n === clouds.length) {
             el.classList.add('clear');
             el.querySelector('.gate-t').textContent = s('rainDone');
@@ -1033,7 +1090,7 @@
             b.className = 'bubble typing-b'; b.innerHTML = '<i></i><i></i><i></i>';
             body.appendChild(b); body.scrollTop = body.scrollHeight;
             later(() => {
-              b.className = 'bubble'; b.textContent = ls[i++]; navigator.vibrate?.(10);
+              b.className = 'bubble'; b.textContent = ls[i++]; buzz(10);
               body.scrollTop = body.scrollHeight;
               later(step, Math.max(1400, b.textContent.length * 45));
             }, 1100 + Math.random() * 500);
@@ -1053,7 +1110,7 @@
         ls.forEach(l => l.onclick = () => {
           kick();
           if (l.classList.contains('lit')) return;
-          l.classList.add('lit'); lit++; navigator.vibrate?.(15); burst(l.querySelector('.l-body'), 'star', 10);
+          l.classList.add('lit'); lit++; buzz(15); burst(l.querySelector('.l-body'), 'star', 10);
           if (lit === ls.length) { el.classList.add('all'); later(nextStage, 1800); }
         });
       }
@@ -1066,7 +1123,7 @@
         </div>`,
       init(el) {
         el.querySelector('.curtain-cta button').onclick = () => {
-          kick(); el.classList.add('up'); navigator.vibrate?.(30);
+          kick(); el.classList.add('up'); buzz(30);
           later(() => burst(el.querySelector('.spot'), 'confetti', 50), 600);
           later(nextStage, 2000);
         };
@@ -1083,7 +1140,7 @@
         b.onclick = () => {
           kick();
           if (b.classList.contains('open')) return;
-          b.classList.add('open'); navigator.vibrate?.(40);
+          b.classList.add('open'); buzz(40);
           later(() => burst(b.querySelector('.rb-gem'), 'star', 30), 900);
           later(nextStage, 2600);
         };
@@ -1125,7 +1182,7 @@
           const dt = last ? Math.min(.05, (ts - last) / 1000) : 0; last = ts;
           p = Math.min(1, Math.max(0, p + (down ? dt / 1.6 : -dt / .9)));
           b.style.setProperty('--p', p.toFixed(3));
-          if (p >= 1 && !done) { done = true; b.classList.remove('down'); b.classList.add('full'); navigator.vibrate?.(60); burst(b, 'heart', 34); later(nextStage, 1300); return; }
+          if (p >= 1 && !done) { done = true; b.classList.remove('down'); b.classList.add('full'); buzz(60); burst(b, 'heart', 34); later(nextStage, 1300); return; }
           requestAnimationFrame(loop);
         };
         const start = e => { e.preventDefault(); down = true; b.classList.add('down'); };
@@ -1148,8 +1205,8 @@
         const g = el.querySelector('.gift'); let n = 0;
         g.onclick = () => {
           n++;
-          if (n < 3) { g.classList.remove('shake'); void g.offsetWidth; g.classList.add('shake'); navigator.vibrate?.(20); return; }
-          g.onclick = null; g.classList.add('open'); navigator.vibrate?.(50);
+          if (n < 3) { g.classList.remove('shake'); void g.offsetWidth; g.classList.add('shake'); buzz(20); return; }
+          g.onclick = null; g.classList.add('open'); buzz(50);
           burst(g, 'star', 40); later(nextStage, 1600);
         };
       }
@@ -1183,7 +1240,7 @@
         const check = () => {
           const data = x.getImageData(0, 0, c.width, c.height).data; let clear = 0, tot = 0;
           for (let i = 3; i < data.length; i += 64) { tot++; if (data[i] < 40) clear++; }
-          if (clear / tot > .45 && !done) { done = true; c.classList.add('clear'); navigator.vibrate?.(50); burst(wrap, 'star', 34); later(nextStage, 2300); }
+          if (clear / tot > .45 && !done) { done = true; c.classList.add('clear'); buzz(50); burst(wrap, 'star', 34); later(nextStage, 2300); }
         };
         const draw = e => {
           if (!down || done) return;
@@ -1207,17 +1264,29 @@
   }
   function startExperience(d) {
     const s = k => tl(d.l, k);
-    let intro = INTROS.includes(d.intro) ? d.intro : DEFAULT_INTRO[d.t];
     const steps = [];
     if (unlockAt(d) > Date.now()) steps.push('lock');
-    if (d.pinH || d.pin) steps.push('pass');
-    steps.push(intro === 'envelope' ? 'env' : intro);
+    if (d.pinH || d.pin || d.enc) steps.push('pass');
+    xp = { d, s, steps: steps.concat(restSteps(d)), i: 0 };
+    renderStage();
+  }
+  function restSteps(d) {
+    const intro = INTROS.includes(d.intro) ? d.intro : DEFAULT_INTRO[d.t], steps = [intro === 'envelope' ? 'env' : intro];
     if (d.t === 'greeting' && lifeOf(d)) steps.push('numbers');
     if (splitLines(d.story).length && intro !== 'chat') steps.push('story');
     const gate = { confession: 'hold', greeting: 'gift', engagement: 'scratch' }[d.t];
     if (gate && (gate !== 'scratch' || parseDT(d))) steps.push(gate);
-    xp = { d, s, steps, i: 0 };
-    renderStage();
+    return steps;
+  }
+  // بعد الرمز الصحيح: نكمّل البيانات ونرسم البطاقة الحقيقية
+  function unlockSecret(sec) {
+    const d = xp.d, keep = { t: d.t, l: d.l };
+    Object.assign(d, sec, keep); delete d.enc;
+    const L = d.l, s = k => tl(L, k), inner = $('.cv-inner');
+    if (inner) { inner.innerHTML = INVITES.includes(d.t) ? inviteBody(d, L, s) : messageBody(d, L, s); $$('.cv-inner > *').forEach((c, i) => c.style.setProperty('--i', i)); }
+    document.title = cardTitle(d);
+    xp.steps = xp.steps.slice(0, xp.i + 1).concat(restSteps(d));
+    tickCounts();
   }
   function renderStage() {
     const layer = $('.xp-layer'); if (!layer || !xp) return;
@@ -1234,7 +1303,7 @@
   }
   function openEnvelope() {
     const env = $('.env:not(.open)'); if (!env || !xp) return;
-    env.classList.add('open'); navigator.vibrate?.(30);
+    env.classList.add('open'); buzz(30);
     kick();
     later(nextStage, 2000);
   }
@@ -1259,7 +1328,7 @@
     const dodge = e => {
       if (dodges >= teases.length) return;
       e.preventDefault(); e.stopPropagation();
-      dodges++; navigator.vibrate?.(15);
+      dodges++; buzz(15);
       const dx = (Math.random() < .5 ? -1 : 1) * (60 + Math.random() * Math.min(110, innerWidth * .25));
       const dy = (Math.random() - .5) * 120;
       no.style.transform = `translate(${dx}px, ${dy}px) rotate(${(Math.random() - .5) * 18}deg)`;
@@ -1330,8 +1399,7 @@
     d.l = d.l === 'en' ? 'en' : 'ar';
     current = d;
     setDocLang(d.l);
-    const who = INVITES.includes(d.t) ? (d.t === 'event' ? d.title : `${d.groom} ${tl(d.l, 'and')} ${d.bride}`) : d.to;
-    document.title = `${tl(d.l, 'brand')} · ${who || tl(d.l, 'type_' + d.t)}`;
+    document.title = cardTitle(d);
     document.body.className = `viewing th-${d.t}`;
     app.innerHTML = cardHTML(d, { cover: true, full: true });
     $$('.cv-inner > *').forEach((c, i) => c.style.setProperty('--i', i));
@@ -1340,6 +1408,10 @@
     timers.push(setInterval(tickCounts, 1000));
   }
 
+  function cardTitle(d) {
+    const who = d.enc ? d.to : INVITES.includes(d.t) ? (d.t === 'event' ? d.title : (d.groom && d.bride ? `${d.groom} ${tl(d.l, 'and')} ${d.bride}` : '')) : d.to;
+    return `${tl(d.l, 'brand')} · ${who || tl(d.l, 'type_' + d.t)}`;
+  }
   function openCard() { openEnvelope(); }
 
   function invalidView() {

@@ -470,3 +470,25 @@ textarea.input { min-height: 150px; resize: vertical; line-height: 1.9 }
 .hdr-nav button:hover { color: var(--c-ink) }
 .hdr-nav button:hover::after { transform: scaleX(1) }
 @media (max-width: 900px) { .proc:last-child { padding-bottom: 0 } .proc:last-child::after { content: ''; position: absolute; inset-inline-start: 29px; top: 62px; bottom: -2px; width: 4px; background: var(--c-paper) } }
+
+/* ملاحظة الخصوصية بالاستوديو */
+.privacy-note { margin-top: 14px; font-size: var(--t-micro); line-height: 1.7; color: var(--c-mute); text-align: center }
+
+/* معاينة رسالة الواتساب */
+.order-preview .wa-preview { margin: 18px 0 16px; padding: 14px 16px; border-radius: 10px 10px 2px 10px; background: #e7f3df; color: #1b1916; font-size: var(--t-small); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 42vh; overflow-y: auto; border: 1px solid rgba(27, 25, 22, .08) }
+[dir=rtl] .order-preview .wa-preview { border-radius: 10px 10px 10px 2px }
+.order-preview .x { position: absolute; top: 18px; inset-inline-end: 18px; width: 44px; height: 44px; border-radius: 50%; font-size: 1.4rem; line-height: 1; color: var(--c-ink-2); border: 1px solid var(--c-hair) }
+.order-preview .link-plain { display: block; margin: 10px auto 0 }
+form[hidden] { display: none !important }
+
+/* أهداف لمس مريحة (٤٤ بكسل) على الشاشات اللمسية */
+@media (pointer: coarse) {
+  .lang, .btn-sm, .order-card .x, .demo-back, .demo-order { min-height: 44px; height: 44px }
+  .lang, .order-card .x, .demo-back { min-width: 44px; width: auto }
+  .order-card .x { width: 44px }
+  .seg button, .seg span { padding: 10px 16px }
+  .demo-hint .x { width: 44px; height: 44px; top: 0; inset-inline-end: 0; display: grid; place-items: center }
+  .foot-links a, .foot-links button { padding: 10px 0 }
+  .suggest, .back-link { padding-block: 10px }
+  .link-plain { min-height: 44px }
+}
